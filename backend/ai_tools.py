@@ -611,12 +611,38 @@ async def preview_create_order(db, args: Dict[str, Any]) -> Dict[str, Any]:
     if not cust:
         return {"party": None, "rows": []}
     rows = await resolve_order_rows(db, cust, args.get("items") or [])
-    return {"party": cust.get("name"), "customer_id": cust["id"], "rows": rows}
+    od = parse_order_date(args.get("order_date"))
+    return {"party": cust.get("name"), "customer_id": cust["id"], "rows": rows,
+            "order_date": od[:10] if od else None}
+
+
+def parse_order_date(val: Any) -> Optional[str]:
+    """Accept YYYY-MM-DD[...] or Indian D/M/YYYY (D-M-YY, D.M.YYYY).
+    Returns 'YYYY-MM-DDT00:00:00.000Z' (the format New Order saves) or None."""
+    from datetime import date as _date
+    s = str(val or "").strip()
+    if not s:
+        return None
+    m = re.match(r"^(\d{4})-(\d{1,2})-(\d{1,2})", s)
+    if m:
+        y, mo, d = int(m.group(1)), int(m.group(2)), int(m.group(3))
+    else:
+        m = re.match(r"^(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{2,4})$", s)
+        if not m:
+            return None
+        d, mo, y = int(m.group(1)), int(m.group(2)), int(m.group(3))
+        if y < 100:
+            y += 2000
+    try:
+        return _date(y, mo, d).isoformat() + "T00:00:00.000Z"
+    except ValueError:
+        return None
 
 
 async def tool_create_order(
     db, party_name: str, items: List[Dict[str, Any]],
     notes: str = "", user: Optional[Dict[str, Any]] = None,
+    order_date: Optional[str] = None, delivery_date: Optional[str] = None,
 ) -> Dict[str, Any]:
     """items: list of {item_name, quantity, written_as?, item_id?, variant?}"""
     if not items:
@@ -655,8 +681,8 @@ async def tool_create_order(
         "customer_id": cust["id"],
         "customer_name": cust.get("name"),
         "items": resolved_items,
-        "order_date": _now_iso(),
-        "delivery_date": None,
+        "order_date": parse_order_date(order_date) or _now_iso(),
+        "delivery_date": parse_order_date(delivery_date),
         "status": "Pending",
         "notes": (notes or "").strip(),
         "created_by": (user or {}).get("email") or "ai-agent",
@@ -1087,6 +1113,8 @@ TOOL_SPECS: List[Dict[str, Any]] = [
             "party_name": "string (required)",
             "items": "array of {written_as:string (EXACTLY how the party wrote it, e.g. 'activa stnd blk'), item_name:string (your best guess of the catalog item), quantity:integer, variant:string (optional; omit to reuse the party's last type)}. The server first applies learned party aliases, so always send written_as.",
             "notes": "string (optional)",
+            "order_date": "string YYYY-MM-DD (optional) — set it whenever the user/screenshot gives an order date (Indian D/M/YYYY, e.g. 4/11/2026 = 2026-11-04). Omit = today.",
+            "delivery_date": "string YYYY-MM-DD (optional)",
         },
         "is_write": True,
     },
@@ -1249,7 +1277,9 @@ def human_intent(name: str, args: Dict[str, Any]) -> str:
         )
         if len(items) > 3:
             summary += f" +{len(items) - 3} more"
-        return f"Create order for {args.get('party_name')} — {summary}"
+        od = parse_order_date(args.get("order_date"))
+        when = f" · order date {od[8:10]}/{od[5:7]}/{od[:4]}" if od else " · order date today"
+        return f"Create order for {args.get('party_name')}{when} — {summary}"
     if name == "add_customer":
         return f"Add customer '{args.get('name')}' ({args.get('phone', '—')})"
     if name == "mark_dispatch_delivered":

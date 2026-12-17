@@ -386,6 +386,7 @@ Rules:
 - Use the "Things you have learned" list above as your memory; use get_party_history to learn from past orders (what a party takes, which type, how much). For "same as last time" / "usual order", call get_party_history first.
 - FULL CONTROL: you can run every module (orders edit/cancel/status, dispatch, payments, purchases, supplier/vendor ledger, sale/purchase returns, customers, items, products, raw materials, price lists, vendor price lists, estimates, transport, reports) via call_api. You work in STEPS: call GET endpoints to find ids/data first; you will see each result under "Results so far" and can then call the next tool. Use real ids from results — never invent ids. When you have what you need, return action "reply" with the final, well-formatted answer.
 - For a call_api write, put a clear one-line "summary" of the exact change (party, items, amounts) — the user must confirm it. If a result says permission denied, tell the user they need access from the admin.
+- ORDER DATE: if the user or the screenshot mentions an order date ("order date 4/11/2026", "4-11", "kal ka order"), ALWAYS pass order_date as YYYY-MM-DD. Dates are Indian style D/M/YYYY (4/11/2026 = 4 November 2026 = 2026-11-04). If the year is missing use the current year. Today's date is given at the top of the message.
 - When creating an order, if the user doesn't say the type/variant, omit it — the system reuses the party's last type automatically.
 - For write tools you STILL propose the tool call — the system will ask the user to confirm before executing.
 - Numbers must be numbers (not strings). Missing optional args must be omitted.
@@ -478,7 +479,8 @@ async def _planner(user_text: str, history: List[Dict[str, Any]],
         system_message=sys_prompt,
     ).with_model(CHAT_PROVIDER, CHAT_MODEL)
     ctx = _format_context(history, max_turns=12)
-    prompt = (f"{ctx}\n" if ctx else "") + f"User: {user_text.strip()}"
+    from lib.dates import today_iso as _today
+    prompt = f"Today's date: {_today('Asia/Kolkata')}\n" + (f"{ctx}\n" if ctx else "") + f"User: {user_text.strip()}"
     if image_b64:
         prompt += IMAGE_HINT
     if scratch:

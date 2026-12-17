@@ -51,3 +51,6 @@ Routes: /login, dashboard, customers, products, orders, new order, dispatch, dis
 
 ## Learning from hand edits (added)
 - AI-made orders store `written_as` on each order item. PATCH /api/orders/{id} (_carry_written_as in server.py) keeps written_as on unchanged lines; when lines with written_as are swapped for different items (removed count == added count, paired in order) the new item inherits written_as and the AI learns the correction (learn_alias corrected, weight 3). Orders made before this change / by hand have no written_as, so only party habits (computed live from all orders) reflect their edits.
+
+## AI order date (fix)
+- create_order tool takes order_date / delivery_date (YYYY-MM-DD or Indian D/M/YYYY, parsed by ai_tools.parse_order_date → 'YYYY-MM-DDT00:00:00.000Z'). Planner prompt gets today's IST date and must pass order_date when the user/screenshot mentions one. Confirm banner shows "Order date: DD/MM/YYYY" (testid ai-order-preview-date; "Today" when not given) and the intent text includes it.

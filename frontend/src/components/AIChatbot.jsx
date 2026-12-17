@@ -701,6 +701,12 @@ export default function AIChatbot() {
               </div>
               {pendingConfirm.preview?.rows?.length > 0 && (
                 <div className="mb-2 space-y-1.5 max-h-56 overflow-y-auto" data-testid="ai-order-preview">
+                  <div className="text-xs font-semibold text-slate-800" data-testid="ai-order-preview-date">
+                    Order date:{" "}
+                    {pendingConfirm.preview.order_date
+                      ? pendingConfirm.preview.order_date.split("-").reverse().join("/")
+                      : "Today"}
+                  </div>
                   <div className="text-[10px] text-slate-600">
                     {pendingConfirm.preview.party} — check items. If the AI picked the wrong one, press
                     “Change” (it will remember for this party next time) or “Delete” to drop that line.
