@@ -37,7 +37,7 @@ const SOURCE_LABEL = {
 
 /** One order line on the confirm banner: what the party wrote → item the AI
  *  chose, with a "Change" search so the user can correct it (AI learns). */
-function OrderPreviewRow({ row, override, customerId, onPick, removed, onRemove, onUndo }) {
+function OrderPreviewRow({ row, override, customerId, onPick, removed, onRemove, onUndo, qty, onQty }) {
   const [editing, setEditing] = useState(false);
   const [q, setQ] = useState("");
   const [results, setResults] = useState([]);
@@ -64,7 +64,7 @@ function OrderPreviewRow({ row, override, customerId, onPick, removed, onRemove,
     return (
       <div className="flex items-center gap-2 rounded border border-red-200 bg-red-50 px-2 py-1.5" data-testid={`ai-order-row-${row.index}`}>
         <span className="flex-1 min-w-0 text-xs text-red-700 line-through truncate" data-testid={`ai-order-row-removed-${row.index}`}>
-          {name || row.written_as} × {row.quantity}
+          {name || row.written_as} × {qty ?? row.quantity}
         </span>
         <button
           type="button"
@@ -85,8 +85,22 @@ function OrderPreviewRow({ row, override, customerId, onPick, removed, onRemove,
             Party wrote: “{row.written_as}”
           </div>
           <div className={`text-xs font-semibold ${name ? "text-slate-900" : "text-red-600"}`} data-testid={`ai-order-row-item-${row.index}`}>
-            {name || "No matching item"} <span className="font-normal text-slate-500">× {row.quantity}</span>
+            {name || "No matching item"}
           </div>
+          <label className="mt-1 inline-flex items-center gap-1 text-[11px] text-slate-600">
+            Qty
+            <input
+              type="number"
+              min="1"
+              inputMode="numeric"
+              value={qty ?? row.quantity}
+              onChange={(e) => onQty(e.target.value)}
+              className={`w-20 h-6 rounded border px-1.5 text-xs font-semibold text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500 ${
+                qty !== undefined && Number(qty) !== row.quantity ? "border-emerald-400 bg-emerald-50" : "border-slate-300"
+              }`}
+              data-testid={`ai-order-row-qty-input-${row.index}`}
+            />
+          </label>
           <span
             className={`inline-block mt-0.5 text-[9px] px-1 rounded ${
               src === "corrected" ? "bg-emerald-100 text-emerald-700"
@@ -216,6 +230,7 @@ export default function AIChatbot() {
   const [pendingConfirm, setPendingConfirm] = useState(null);
   const [itemOverrides, setItemOverrides] = useState({}); // row index -> {item_id,item_name}
   const [removedRows, setRemovedRows] = useState({}); // row index -> true
+  const [qtyEdits, setQtyEdits] = useState({}); // row index -> typed qty (string)
   const [attachedImage, setAttachedImage] = useState(null); // data URL
   const fileRef = useRef(null);
 
@@ -398,6 +413,7 @@ export default function AIChatbot() {
               sawConfirm = true;
               setItemOverrides({});
               setRemovedRows({});
+              setQtyEdits({});
               setPendingConfirm({
                 action_id: evt.action_id,
                 tool: evt.tool,
@@ -477,9 +493,15 @@ export default function AIChatbot() {
     Object.keys(removedRows).forEach((k) => {
       overrides[k] = "__remove__";
     });
+    const qtys = {};
+    Object.entries(qtyEdits).forEach(([k, v]) => {
+      const n = parseInt(v, 10);
+      if (n > 0) qtys[k] = n;
+    });
     setPendingConfirm(null);
     setItemOverrides({});
     setRemovedRows({});
+    setQtyEdits({});
     setMessages((prev) => [
       ...prev,
       {
@@ -494,6 +516,7 @@ export default function AIChatbot() {
       message: `Confirmed: ${p.intent}`,
       confirm_action_id: p.action_id,
       ...(Object.keys(overrides).length ? { item_overrides: overrides } : {}),
+      ...(Object.keys(qtys).length ? { qty_overrides: qtys } : {}),
     });
   };
 
@@ -690,6 +713,8 @@ export default function AIChatbot() {
                       override={itemOverrides[r.index]}
                       onPick={(v) => setItemOverrides((prev) => ({ ...prev, [r.index]: v }))}
                       removed={!!removedRows[r.index]}
+                      qty={qtyEdits[r.index]}
+                      onQty={(v) => setQtyEdits((prev) => ({ ...prev, [r.index]: v }))}
                       onRemove={() => setRemovedRows((prev) => ({ ...prev, [r.index]: true }))}
                       onUndo={() =>
                         setRemovedRows((prev) => {
@@ -705,7 +730,10 @@ export default function AIChatbot() {
               <div className="flex gap-2">
                 <Button
                   onClick={confirmPending}
-                  disabled={streaming}
+                  disabled={
+                    streaming ||
+                    Object.entries(qtyEdits).some(([k, v]) => !removedRows[k] && !(parseInt(v, 10) > 0))
+                  }
                   data-testid="ai-chatbot-confirm-btn"
                   className="bg-emerald-600 hover:bg-emerald-700 text-white h-7 px-2.5 text-xs rounded-sm"
                 >

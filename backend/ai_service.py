@@ -543,6 +543,7 @@ async def agent_stream(
     confirm_action_id: Optional[str] = None,
     image_base64: Optional[str] = None,
     item_overrides: Optional[Dict[str, str]] = None,
+    qty_overrides: Optional[Dict[str, int]] = None,
 ) -> AsyncIterator[Dict[str, Any]]:
     """Main agent loop with tool-calling. Yields SSE-ready dicts:
         {type: session, session_id}
@@ -586,6 +587,17 @@ async def agent_stream(
             return
         tool = pending["tool"]
         args = pending["args"] or {}
+        if tool == "create_order" and qty_overrides:
+            # user fixed a quantity on the confirm banner
+            items = [dict(r) for r in args.get("items") or []]
+            for k, q in qty_overrides.items():
+                try:
+                    i, qn = int(k), int(q)
+                except (TypeError, ValueError):
+                    continue
+                if 0 <= i < len(items) and qn > 0:
+                    items[i]["quantity"] = qn
+            args = {**args, "items": items}
         if tool == "create_order" and item_overrides:
             # user corrected the AI's item choice on the confirm banner → learn it
             items = [dict(r) for r in args.get("items") or []]
