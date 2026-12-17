@@ -1,4 +1,4 @@
-# JK Products — Factory Order Management ERP (clone of github.com/anhad592/1.0.8, now v1.0.10)
+# JK Products — Factory Order Management ERP (clone of github.com/anhad592/1.0.8, now v1.1.0)
 Code copied unchanged from repo 1.0.8 (CRA/craco React frontend in /app/frontend, FastAPI monolith /app/backend/server.py).
 Original repo notes: memory/PRD_original_1.0.8.md.
 
