@@ -2501,6 +2501,28 @@ async def update_order_status(oid: str, body: OrderStatusUpdate, user=Depends(re
     return await db.orders.find_one({"id": oid}, {"_id": 0})
 
 
+def _carry_written_as(old_items: List[Dict[str, Any]], new_items: List[Dict[str, Any]]):
+    """Keep the party's original wording (`written_as`, set on AI-made orders)
+    on edited lines, and detect hand corrections: when lines carrying
+    written_as were swapped for different items (same number removed as
+    added), pair them in order. Returns [(written_as, {id, name})] to learn."""
+    new_ids = {it.get("item_id") for it in new_items}
+    old_ids = {it.get("item_id") for it in old_items}
+    by_id = {it.get("item_id"): it.get("written_as") for it in old_items if it.get("written_as")}
+    for it in new_items:
+        if it.get("item_id") in by_id:
+            it["written_as"] = by_id[it["item_id"]]
+    removed = [it for it in old_items if it.get("item_id") not in new_ids]
+    added = [it for it in new_items if it.get("item_id") not in old_ids]
+    fixes = []
+    if removed and len(removed) == len(added):
+        for o, n in zip(removed, added):
+            if o.get("written_as"):
+                n["written_as"] = o["written_as"]
+                fixes.append((o["written_as"], {"id": n.get("item_id"), "name": n.get("item_name")}))
+    return fixes
+
+
 @api_router.patch("/orders/{oid}")
 async def admin_update_order(oid: str, body: OrderUpdate, admin=Depends(require_action("edit:orders"))):
     """Admin-only full edit of an order: customer, items, dates, notes, status."""
@@ -2525,6 +2547,7 @@ async def admin_update_order(oid: str, body: OrderUpdate, admin=Depends(require_
             raise HTTPException(status_code=400, detail=f"Unknown item_id(s): {missing}")
         old_rates = {i.get("item_id"): i.get("rate") for i in (existing.get("items") or []) + (existing.get("original_items") or []) if i.get("rate") is not None}
         update["items"] = [{**it.model_dump(), "rate": it.rate if it.rate is not None else old_rates.get(it.item_id)} for it in body.items]
+        alias_fixes = _carry_written_as(existing.get("items") or [], update["items"])
     if body.order_date is not None:
         update["order_date"] = body.order_date
     if body.delivery_date is not None:
@@ -2541,6 +2564,13 @@ async def admin_update_order(oid: str, body: OrderUpdate, admin=Depends(require_
     await db.orders.update_one({"id": oid}, {"$set": update})
     changed = [k for k in ("customer_id", "items", "order_date", "delivery_date", "notes", "status") if k in update]
     await log_order_activity(oid, "edited", admin["email"], update.get("items"), note=", ".join(changed))
+    if body.items is not None and alias_fixes:
+        # AI-made order whose item was swapped by hand → AI learns the fix
+        import ai_tools as _t
+        cust = await db.customers.find_one({"id": update.get("customer_id") or existing.get("customer_id")}, {"_id": 0})
+        if cust:
+            for written, item in alias_fixes:
+                await _t.learn_alias(_main_db, cust, written, item, corrected=True)
     await _reconcile_customer_orders(update.get("customer_id") or existing.get("customer_id"), actor=admin["email"])
     return await db.orders.find_one({"id": oid}, {"_id": 0})
 

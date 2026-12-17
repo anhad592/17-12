@@ -643,6 +643,7 @@ async def tool_create_order(
             "quantity": r["quantity"],
             "variant": variant or None,
             "description": r["description"],
+            "written_as": r["written_as"],  # party's own wording — lets later hand edits teach the AI
         })
         learned.append({"written": r["written_as"], "item": full or {"id": r["item_id"], "name": r["item_name"]},
                         "corrected": r["corrected"]})
