@@ -47,3 +47,4 @@ Routes: /login, dashboard, customers, products, orders, new order, dispatch, dis
 
 ## Orders list ordering (fix)
 - GET /api/orders returns orders sorted by ORDER DATE (YYYY-MM-DD part of order_date, fallback created_at) newest first, then created_at newest first within the same day. A back-dated order shows among that day's orders, not at the top.
+- Confirm banner rows also have a Qty box (testid ai-order-row-qty-input-{i}, plain text field with digits only, no spinner); sent as `qty_overrides` {index: qty>0}. Confirm is disabled while a qty is empty/0.

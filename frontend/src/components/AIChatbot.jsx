@@ -90,11 +90,11 @@ function OrderPreviewRow({ row, override, customerId, onPick, removed, onRemove,
           <label className="mt-1 inline-flex items-center gap-1 text-[11px] text-slate-600">
             Qty
             <input
-              type="number"
-              min="1"
+              type="text"
               inputMode="numeric"
+              pattern="[0-9]*"
               value={qty ?? row.quantity}
-              onChange={(e) => onQty(e.target.value)}
+              onChange={(e) => onQty(e.target.value.replace(/[^0-9]/g, ""))}
               className={`w-20 h-6 rounded border px-1.5 text-xs font-semibold text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500 ${
                 qty !== undefined && Number(qty) !== row.quantity ? "border-emerald-400 bg-emerald-50" : "border-slate-300"
               }`}
