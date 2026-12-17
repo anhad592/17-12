@@ -2205,6 +2205,12 @@ async def list_orders(status_filter: Optional[str] = None, user=Depends(get_curr
     elif status_filter:
         q["status"] = status_filter
     items = await db.orders.find(q, {"_id": 0}).sort("created_at", -1).to_list(2000)
+    # Show orders by their ORDER DATE (newest first), not by when they were
+    # typed in — a back-dated order belongs with that day's orders. Same-day
+    # orders keep newest-entered first. Dates come in mixed ISO formats, so
+    # compare the YYYY-MM-DD part.
+    items.sort(key=lambda o: (str(o.get("order_date") or o.get("created_at") or "")[:10],
+                              str(o.get("created_at") or "")), reverse=True)
     # Annotate overdue flag + days_open for Pending orders, using admin-set threshold
     settings = await _get_settings_doc()
     threshold = int(settings.get("overdue_days", 15))

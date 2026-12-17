@@ -44,3 +44,6 @@ Routes: /login, dashboard, customers, products, orders, new order, dispatch, dis
 ## Learning from manual orders (added)
 - resolve_order_rows order: explicit item_id → learned party alias → **party habit** (items this party ordered in ANY order, incl. hand-typed New Order; ai_tools.party_item_habits + _habit_match word-coverage scorer, ≥75% coverage, unique winner, generic-only words like "side stand" ignored) → learned global alias → fuzzy. Preview source label "party's usual item" (source party_habit).
 - GET /api/ai-learning/habits?party= (aiLearning access) → party's items from all orders (times, total qty, type used, last qty/date). AI Learning page section testids: ai-learning-habits, -habits-party-input, -habits-party-option-{id}, -habits-result, ai-learning-habit-row-{i}.
+
+## Orders list ordering (fix)
+- GET /api/orders returns orders sorted by ORDER DATE (YYYY-MM-DD part of order_date, fallback created_at) newest first, then created_at newest first within the same day. A back-dated order shows among that day's orders, not at the top.
