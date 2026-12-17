@@ -662,7 +662,7 @@ async def tool_mark_dispatch_delivered(
 # normal page/add/edit/delete permission checks apply unchanged.
 # ---------------------------------------------------------------------------
 _API_BLOCK = re.compile(
-    r"^/api/(auth|users|permissions|settings|admin/backup|admin/login-attestations|ai/|voice/|pwa|notifications)"
+    r"^/api/(auth|users|permissions|settings|admin/backup|admin/login-attestations|ai/|ai-learning|voice/|pwa|notifications)"
     r"|/import|/export|/template|/photo$|/slip$|^/api/$|^/api/ledger/(preview-pdf|email|whatsapp)|^/api/slip/"
 )
 # POSTs that only compute/preview — run without confirmation.

@@ -35,3 +35,8 @@ Routes: /login, dashboard, customers, products, orders, new order, dispatch, dis
 ## Backup includes AI learning (added)
 - Backup ZIP dumps every collection, so ai_memory, ai_item_aliases, ai_chat_sessions, ai_chat_messages are always included; restore reloads them.
 - New: GET /api/admin/backup/download (admin, full ZIP file) + GET /api/admin/backup/ai-summary (counts). Settings → Backup & Restore shows "AI memory & learning" counts (testid backup-ai-summary) and a "Download backup" button (testid backup-download-btn). Daily emailed backup still needs Gmail settings.
+
+## AI Learning page (added)
+- Route /admin/ai-learning (Settings → "AI Learning", nav testid nav-ai-learning). New grantable page key `aiLearning` (admin always; staff only if granted in Users → Manage access).
+- API: GET /api/ai-learning?q= → {parties:[{key, customer_id, party_name, aliases[], notes[]}], total_aliases, total_notes}; PATCH/DELETE /api/ai-learning/aliases/{id} (body {written_as?, item_id?} — changing the item marks corrected, count≥3); PATCH/DELETE /api/ai-learning/notes/{id} ({note}). Blocked from the AI's call_api tool.
+- UI testids: ai-learning-page, -search-input, -party-{key}, -alias-{id} (+ -edit-btn-, -delete-btn-, -save-btn-, -written-input-), ai-learning-item-search / -item-option-{itemId}, -note-{id} (+ -edit-btn-, -delete-btn-, -input-, -save-btn-), -delete-dialog / -delete-confirm-btn.

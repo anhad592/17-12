@@ -368,7 +368,7 @@ ALL_PERMISSION_KEYS: List[str] = [
     "estimates",
     "customers", "products", "rawMaterials", "suppliers",
     "priceLists", "vendorPriceLists",
-    "adminUsers", "adminSettings", "loginAudit",
+    "adminUsers", "adminSettings", "loginAudit", "aiLearning",
 ]
 
 # Default allowlist for a non-admin user when `permissions` is unset.
@@ -1361,6 +1361,108 @@ AI_LEARNING_COLLECTIONS = {
     "ai_chat_sessions": "AI chats",
     "ai_chat_messages": "AI chat messages",
 }
+
+
+# ======================== AI Learning (review / edit / delete) ========================
+def require_ai_learning(user: Dict[str, Any] = Depends(get_current_user)) -> Dict[str, Any]:
+    if user.get("role") == "admin" or "aiLearning" in (user.get("permissions") or []):
+        return user
+    raise HTTPException(status_code=403, detail="No access to AI Learning")
+
+
+class AliasUpdate(BaseModel):
+    written_as: Optional[str] = None
+    item_id: Optional[str] = None
+
+
+class NoteUpdate(BaseModel):
+    note: str
+
+
+@api_router.get("/ai-learning")
+async def list_ai_learning(q: Optional[str] = None, user=Depends(require_ai_learning)):
+    """Everything the AI learned, grouped by party: item-name aliases + notes."""
+    flt_a: Dict[str, Any] = {}
+    flt_n: Dict[str, Any] = {}
+    if q and q.strip():
+        rx = {"$regex": re.escape(q.strip()), "$options": "i"}
+        flt_a = {"$or": [{"party_name": rx}, {"written_as": rx}, {"item_name": rx}]}
+        flt_n = {"$or": [{"party_name": rx}, {"note": rx}, {"item_name": rx}]}
+    aliases = await _main_db.ai_item_aliases.find(flt_a, {"_id": 0}).sort("last_used", -1).to_list(5000)
+    notes = await _main_db.ai_memory.find(flt_n, {"_id": 0}).sort("created_at", -1).to_list(5000)
+    groups: Dict[str, Dict[str, Any]] = {}
+
+    def grp(cid, pname):
+        key = cid or (f"name:{pname}" if pname else "general")
+        g = groups.setdefault(key, {"key": key, "customer_id": cid, "party_name": pname or "General (all parties)",
+                                    "aliases": [], "notes": []})
+        if pname and g["party_name"] == "General (all parties)":
+            g["party_name"] = pname
+        return g
+    for a in aliases:
+        grp(a.get("customer_id"), a.get("party_name"))["aliases"].append({
+            "id": a.get("id"), "written_as": a.get("written_as"), "item_id": a.get("item_id"),
+            "item_name": a.get("item_name"), "count": a.get("count", 0), "corrected": bool(a.get("corrected")),
+            "last_used": a.get("last_used")})
+    for n in notes:
+        grp(n.get("customer_id"), n.get("party_name"))["notes"].append({
+            "id": n.get("id"), "note": n.get("note"), "item_name": n.get("item_name"), "created_at": n.get("created_at")})
+    parties = sorted(groups.values(), key=lambda g: (g["key"] == "general", str(g["party_name"]).lower()))
+    return {"parties": parties, "total_aliases": len(aliases), "total_notes": len(notes)}
+
+
+@api_router.patch("/ai-learning/aliases/{alias_id}")
+async def update_ai_alias(alias_id: str, body: AliasUpdate, user=Depends(require_ai_learning)):
+    import ai_tools as _t
+    doc = await _main_db.ai_item_aliases.find_one({"id": alias_id}, {"_id": 0})
+    if not doc:
+        raise HTTPException(status_code=404, detail="Entry not found")
+    upd: Dict[str, Any] = {"last_used": now_iso()}
+    if body.written_as is not None:
+        w = body.written_as.strip()
+        if not w:
+            raise HTTPException(status_code=400, detail="Written text cannot be empty")
+        clash = await _main_db.ai_item_aliases.find_one(
+            {"customer_id": doc.get("customer_id"), "written_norm": _t._norm_written(w), "id": {"$ne": alias_id}})
+        if clash:
+            raise HTTPException(status_code=400, detail="This party already has an entry for that text")
+        upd.update({"written_as": w, "written_norm": _t._norm_written(w)})
+    if body.item_id:
+        it = await _main_db.items.find_one({"id": body.item_id}, {"_id": 0, "id": 1, "name": 1})
+        if not it:
+            raise HTTPException(status_code=400, detail="Item not found")
+        if it["id"] != doc.get("item_id"):
+            upd.update({"item_id": it["id"], "item_name": it["name"], "corrected": True,
+                        "replaced_item_name": doc.get("item_name"), "count": max(3, int(doc.get("count") or 0))})
+    await _main_db.ai_item_aliases.update_one({"id": alias_id}, {"$set": upd})
+    return await _main_db.ai_item_aliases.find_one({"id": alias_id}, {"_id": 0})
+
+
+@api_router.delete("/ai-learning/aliases/{alias_id}")
+async def delete_ai_alias(alias_id: str, user=Depends(require_ai_learning)):
+    r = await _main_db.ai_item_aliases.delete_one({"id": alias_id})
+    if not r.deleted_count:
+        raise HTTPException(status_code=404, detail="Entry not found")
+    return {"ok": True}
+
+
+@api_router.patch("/ai-learning/notes/{note_id}")
+async def update_ai_note(note_id: str, body: NoteUpdate, user=Depends(require_ai_learning)):
+    note = body.note.strip()
+    if not note:
+        raise HTTPException(status_code=400, detail="Note cannot be empty")
+    r = await _main_db.ai_memory.update_one({"id": note_id}, {"$set": {"note": note[:1000], "updated_at": now_iso()}})
+    if not r.matched_count:
+        raise HTTPException(status_code=404, detail="Note not found")
+    return await _main_db.ai_memory.find_one({"id": note_id}, {"_id": 0})
+
+
+@api_router.delete("/ai-learning/notes/{note_id}")
+async def delete_ai_note(note_id: str, user=Depends(require_ai_learning)):
+    r = await _main_db.ai_memory.delete_one({"id": note_id})
+    if not r.deleted_count:
+        raise HTTPException(status_code=404, detail="Note not found")
+    return {"ok": True}
 
 
 @api_router.get("/admin/backup/ai-summary")

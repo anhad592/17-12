@@ -15,6 +15,7 @@ import AdminSettings from "@/pages/AdminSettings";
 import PriceLists from "@/pages/PriceLists";
 import DailyReport from "@/pages/DailyReport";
 import Estimates from "@/pages/Estimates";
+import AILearning from "@/pages/AILearning";
 import LoginAttestations from "@/pages/LoginAttestations";
 import DispatchLedger from "@/pages/DispatchLedger";
 import Suppliers from "@/pages/Suppliers";
@@ -118,6 +119,7 @@ export default function App() {
               <Route path="admin/price-lists" element={<Protected adminOnly permKey="priceLists"><PriceLists /></Protected>} />
               <Route path="admin/vendor-price-lists" element={<Protected adminOnly permKey="vendorPriceLists"><VendorPriceLists /></Protected>} />
               <Route path="admin/settings" element={<Protected adminOnly permKey="adminSettings"><AdminSettings /></Protected>} />
+              <Route path="admin/ai-learning" element={<Protected adminOnly permKey="aiLearning"><AILearning /></Protected>} />
               <Route path="admin/login-attestations" element={<Protected adminOnly permKey="loginAudit"><LoginAttestations /></Protected>} />
               <Route path="admin/suppliers" element={<Protected adminOnly permKey="vendorLedger"><LedgerTabs><VendorLedger /></LedgerTabs></Protected>} />
               <Route path="admin/vendors" element={<Protected adminOnly permKey="suppliers"><Suppliers /></Protected>} />

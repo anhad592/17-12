@@ -5,7 +5,7 @@ import { useAuth } from "@/lib/auth";
 import {
   LayoutDashboard, ClipboardList, Users, PackageCheck, Settings2, LogOut, Plus, Menu, X,
   ShieldCheck, Sliders, FileBarChart2, Tag, ChevronDown, ChevronRight, Cog,
-  ScrollText, Building2, FileText, Boxes, Calculator,
+  ScrollText, Building2, FileText, Boxes, Calculator, Brain,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import LanguageSwitcher from "@/components/LanguageSwitcher";
@@ -40,6 +40,7 @@ const SETTINGS_NAV = [
   { to: "/admin/users", key: "adminUsers", icon: ShieldCheck, testid: "nav-admin-users", adminOnly: true },
   { to: "/admin/settings", key: "adminSettings", icon: Sliders, testid: "nav-admin-settings", adminOnly: true },
   { to: "/admin/login-attestations", key: "loginAudit", icon: ScrollText, testid: "nav-login-audit", adminOnly: true },
+  { to: "/admin/ai-learning", key: "aiLearning", icon: Brain, testid: "nav-ai-learning", adminOnly: true },
 ];
 
 export default function Layout() {

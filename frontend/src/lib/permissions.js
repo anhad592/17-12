@@ -7,7 +7,7 @@ export const ALL_PERMISSION_KEYS = [
   "estimates",
   "customers", "products", "rawMaterials", "suppliers",
   "priceLists", "vendorPriceLists",
-  "adminUsers", "adminSettings", "loginAudit",
+  "adminUsers", "adminSettings", "loginAudit", "aiLearning",
 ];
 
 // Default allowlist for non-admin users when `permissions` is unset (null).
@@ -37,6 +37,7 @@ export const PERMISSION_LABELS = {  dashboard: "Dashboard",
   adminUsers: "Users (admin)",
   adminSettings: "Workflow Rules (admin)",
   loginAudit: "Login Audit (admin)",
+  aiLearning: "AI Learning",
 };
 
 // ---- Fine-grained edit / delete action permissions ----
