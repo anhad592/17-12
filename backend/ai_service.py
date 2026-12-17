@@ -594,8 +594,20 @@ async def agent_stream(
                     i = int(k)
                 except (TypeError, ValueError):
                     continue
-                if 0 <= i < len(items) and iid and iid != items[i].get("item_id"):
+                if not (0 <= i < len(items)) or not iid:
+                    continue
+                if iid == "__remove__":
+                    items[i]["_removed"] = True  # user deleted this line on the banner
+                elif iid != items[i].get("item_id"):
                     items[i]["item_id"], items[i]["corrected"] = iid, True
+            items = [r for r in items if not r.get("_removed")]
+            if not items:
+                _PENDING.pop(confirm_action_id, None)
+                txt = "All items were removed, so no order was created."
+                yield {"type": "reply_delta", "text": txt}
+                msg = await _save_message(db, session_id, "assistant", txt)
+                yield {"type": "done", "assistant_message_id": msg["id"]}
+                return
             args = {**args, "items": items}
         # persist the user's confirmation message
         confirm_msg = user_text.strip() or f"Confirmed: {_tools.human_intent(tool, args)}"

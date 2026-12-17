@@ -36,7 +36,7 @@ const SOURCE_LABEL = {
 
 /** One order line on the confirm banner: what the party wrote → item the AI
  *  chose, with a "Change" search so the user can correct it (AI learns). */
-function OrderPreviewRow({ row, override, customerId, onPick }) {
+function OrderPreviewRow({ row, override, customerId, onPick, removed, onRemove, onUndo }) {
   const [editing, setEditing] = useState(false);
   const [q, setQ] = useState("");
   const [results, setResults] = useState([]);
@@ -59,6 +59,23 @@ function OrderPreviewRow({ row, override, customerId, onPick }) {
   }, [q, editing, customerId]);
   const name = override ? override.item_name : row.item_name;
   const src = override ? "corrected" : row.source;
+  if (removed) {
+    return (
+      <div className="flex items-center gap-2 rounded border border-red-200 bg-red-50 px-2 py-1.5" data-testid={`ai-order-row-${row.index}`}>
+        <span className="flex-1 min-w-0 text-xs text-red-700 line-through truncate" data-testid={`ai-order-row-removed-${row.index}`}>
+          {name || row.written_as} × {row.quantity}
+        </span>
+        <button
+          type="button"
+          onClick={onUndo}
+          className="text-[11px] font-semibold text-blue-700 hover:underline shrink-0"
+          data-testid={`ai-order-row-undo-btn-${row.index}`}
+        >
+          Undo
+        </button>
+      </div>
+    );
+  }
   return (
     <div className="rounded border border-amber-200 bg-white px-2 py-1.5" data-testid={`ai-order-row-${row.index}`}>
       <div className="flex items-start gap-2">
@@ -87,6 +104,15 @@ function OrderPreviewRow({ row, override, customerId, onPick }) {
           data-testid={`ai-order-row-change-btn-${row.index}`}
         >
           {editing ? "Close" : "Change"}
+        </button>
+        <button
+          type="button"
+          onClick={onRemove}
+          className="text-[11px] font-semibold text-red-600 hover:underline shrink-0"
+          data-testid={`ai-order-row-delete-btn-${row.index}`}
+          title="Remove this item from the order"
+        >
+          Delete
         </button>
       </div>
       {editing && (
@@ -188,6 +214,7 @@ export default function AIChatbot() {
   const [listening, setListening] = useState(false);
   const [pendingConfirm, setPendingConfirm] = useState(null);
   const [itemOverrides, setItemOverrides] = useState({}); // row index -> {item_id,item_name}
+  const [removedRows, setRemovedRows] = useState({}); // row index -> true
   const [attachedImage, setAttachedImage] = useState(null); // data URL
   const fileRef = useRef(null);
 
@@ -369,6 +396,7 @@ export default function AIChatbot() {
             } else if (evt.type === "confirm") {
               sawConfirm = true;
               setItemOverrides({});
+              setRemovedRows({});
               setPendingConfirm({
                 action_id: evt.action_id,
                 tool: evt.tool,
@@ -445,8 +473,12 @@ export default function AIChatbot() {
     const overrides = Object.fromEntries(
       Object.entries(itemOverrides).map(([k, v]) => [k, v.item_id]),
     );
+    Object.keys(removedRows).forEach((k) => {
+      overrides[k] = "__remove__";
+    });
     setPendingConfirm(null);
     setItemOverrides({});
+    setRemovedRows({});
     setMessages((prev) => [
       ...prev,
       {
@@ -647,7 +679,7 @@ export default function AIChatbot() {
                 <div className="mb-2 space-y-1.5 max-h-56 overflow-y-auto" data-testid="ai-order-preview">
                   <div className="text-[10px] text-slate-600">
                     {pendingConfirm.preview.party} — check items. If the AI picked the wrong one, press
-                    “Change”; it will remember for this party next time.
+                    “Change” (it will remember for this party next time) or “Delete” to drop that line.
                   </div>
                   {pendingConfirm.preview.rows.map((r) => (
                     <OrderPreviewRow
@@ -656,6 +688,15 @@ export default function AIChatbot() {
                       customerId={pendingConfirm.preview.customer_id}
                       override={itemOverrides[r.index]}
                       onPick={(v) => setItemOverrides((prev) => ({ ...prev, [r.index]: v }))}
+                      removed={!!removedRows[r.index]}
+                      onRemove={() => setRemovedRows((prev) => ({ ...prev, [r.index]: true }))}
+                      onUndo={() =>
+                        setRemovedRows((prev) => {
+                          const n = { ...prev };
+                          delete n[r.index];
+                          return n;
+                        })
+                      }
                     />
                   ))}
                 </div>

@@ -29,7 +29,7 @@ Routes: /login, dashboard, customers, products, orders, new order, dispatch, dis
 ## Item-name auto-learning (party-wise) (added)
 - Collection `ai_item_aliases` {customer_id, party_name, written_as, written_norm, item_id, item_name, count, corrected}. create_order rows carry `written_as` (exact text the party wrote) + AI guess `item_name`.
 - Resolution (ai_tools.resolve_order_rows): explicit item_id → learned party alias → learned global alias → fuzzy(AI guess) → fuzzy(written).
-- Before confirm, chat shows preview rows (testids ai-order-preview, ai-order-row-{i}, -change-btn-, -search-, -option-{i}-{itemId}, -source-). User can "Change" the item; Confirm sends `item_overrides` {index: item_id} → order created with the corrected item and alias learned with weight 3 (corrected=true). Every confirmed AI order learns aliases (weight 1).
+- Before confirm, chat shows preview rows (testids ai-order-preview, ai-order-row-{i}, -change-btn-, -delete-btn-, -undo-btn-, -search-, -option-{i}-{itemId}, -source-). "Delete" drops a line (sent as item_overrides {i: "__remove__"}); if all lines are removed, no order is created. User can "Change" the item; Confirm sends `item_overrides` {index: item_id} → order created with the corrected item and alias learned with weight 3 (corrected=true). Every confirmed AI order learns aliases (weight 1).
 - Chat correction: tool teach_item_alias ("X party jab 'abc' likhe to matlab ITEM"); list_item_aliases shows what's learned. get_party_history includes learned_item_names.
 
 ## Backup includes AI learning (added)
