@@ -54,3 +54,4 @@ Routes: /login, dashboard, customers, products, orders, new order, dispatch, dis
 
 ## AI order date (fix)
 - create_order tool takes order_date / delivery_date (YYYY-MM-DD or Indian D/M/YYYY, parsed by ai_tools.parse_order_date → 'YYYY-MM-DDT00:00:00.000Z'). Planner prompt gets today's IST date and must pass order_date when the user/screenshot mentions one. Confirm banner shows "Order date: DD/MM/YYYY" (testid ai-order-preview-date; "Today" when not given) and the intent text includes it.
+- Chat UI ignores tool_call/tool_result events (look-ups run in the background; only the question, a "Thinking…" indicator and the final answer/confirm card show).

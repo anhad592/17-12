@@ -387,28 +387,9 @@ export default function AIChatbot() {
             if (evt.type === "session") {
               sessionIdLocal = evt.session_id;
               setActiveSessionId(evt.session_id);
-            } else if (evt.type === "tool_call") {
-              setMessages((prev) => [
-                ...prev,
-                {
-                  id: `tool-${Date.now()}`,
-                  role: "tool_call",
-                  tool: evt.tool,
-                  args: evt.args,
-                  created_at: new Date().toISOString(),
-                },
-              ]);
-            } else if (evt.type === "tool_result") {
-              setMessages((prev) => [
-                ...prev,
-                {
-                  id: `res-${Date.now()}`,
-                  role: "tool_result",
-                  tool: evt.tool,
-                  result: evt.result,
-                  created_at: new Date().toISOString(),
-                },
-              ]);
+            } else if (evt.type === "tool_call" || evt.type === "tool_result") {
+              // Searches/look-ups run in the background — the chat shows only
+              // the question and the final answer ("Thinking…" meanwhile).
             } else if (evt.type === "confirm") {
               sawConfirm = true;
               setItemOverrides({});
