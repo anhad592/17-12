@@ -569,6 +569,10 @@ async def resolve_order_rows(db, cust: Dict[str, Any], items: List[Dict[str, Any
             qty = int(float(row.get("quantity") or 0))
         except Exception:
             qty = 0
+        try:
+            bags = float(row.get("bags") or 0)
+        except Exception:
+            bags = 0
         it, source = None, "unresolved"
         if row.get("item_id"):
             it = await db.items.find_one({"id": row["item_id"]}, {"_id": 0})
@@ -589,6 +593,15 @@ async def resolve_order_rows(db, cust: Dict[str, Any], items: List[Dict[str, Any
         if not it and al:
             it = await db.items.find_one({"id": al["item_id"]}, {"_id": 0})
             source = "learned_global" if it else source
+        if not it:
+            # word-by-word match over the whole catalog (handles centre/center,
+            # ct 100/ct-100, extra words like "assy") before loose fuzzy search
+            catalog = [{"item_id": x["id"], "name": x.get("name") or ""}
+                       async for x in db.items.find({}, {"_id": 0, "id": 1, "name": 1})]
+            h = _habit_match(catalog, [written, nm])
+            if h:
+                it = await db.items.find_one({"id": h["item_id"]}, {"_id": 0})
+                source = "ai_match" if it else source
         if not it and nm:
             f = await _fuzzy_find_item(db, nm)
             it = (await db.items.find_one({"id": f["id"]}, {"_id": 0})) if f else None
@@ -597,7 +610,14 @@ async def resolve_order_rows(db, cust: Dict[str, Any], items: List[Dict[str, Any
             f = await _fuzzy_find_item(db, written)
             it = (await db.items.find_one({"id": f["id"]}, {"_id": 0})) if f else None
             source = "ai_match" if it else source
-        rows.append({"index": idx, "written_as": written, "quantity": qty,
+        if bags > 0 and it:
+            # "2 bag" → pieces using the product's bag size (max of its range)
+            prod = await db.products.find_one({"id": it.get("product_id")}, {"_id": 0, "max_per_bag": 1, "min_per_bag": 1}) \
+                or await db.products.find_one({"name": it.get("product_name")}, {"_id": 0, "max_per_bag": 1, "min_per_bag": 1}) or {}
+            per_bag = int(prod.get("max_per_bag") or prod.get("min_per_bag") or 0)
+            if per_bag:
+                qty = int(round(bags * per_bag))
+        rows.append({"index": idx, "written_as": written, "quantity": qty, "bags": bags or None,
                      "item_id": (it or {}).get("id"), "item_name": (it or {}).get("name"),
                      "variant": (row.get("variant") or "").strip() or None,
                      "description": row.get("description") or "",
@@ -1111,7 +1131,7 @@ TOOL_SPECS: List[Dict[str, Any]] = [
         "description": "WRITE: create a new Pending order for a customer. Requires user confirmation. items = [{item_name, quantity}].",
         "args": {
             "party_name": "string (required)",
-            "items": "array of {written_as:string (EXACTLY how the party wrote it, e.g. 'activa stnd blk'), item_name:string (your best guess of the catalog item), quantity:integer, variant:string (optional; omit to reuse the party's last type)}. The server first applies learned party aliases, so always send written_as.",
+            "items": "array of {written_as:string (EXACTLY how the party wrote it, e.g. 'activa stnd blk'), item_name:string (your best guess of the catalog item), quantity:integer (pieces), bags:number (use INSTEAD of quantity when the user says bags/bag/bori, e.g. '2 bag' → bags:2; the server converts to pieces), variant:string (optional; omit to reuse the party's last type)}. The server first applies learned party aliases, so always send written_as.",
             "notes": "string (optional)",
             "order_date": "string YYYY-MM-DD (optional) — set it whenever the user/screenshot gives an order date (Indian D/M/YYYY, e.g. 4/11/2026 = 2026-11-04). Omit = today.",
             "delivery_date": "string YYYY-MM-DD (optional)",

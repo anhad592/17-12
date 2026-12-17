@@ -386,6 +386,7 @@ Rules:
 - Use the "Things you have learned" list above as your memory; use get_party_history to learn from past orders (what a party takes, which type, how much). For "same as last time" / "usual order", call get_party_history first.
 - FULL CONTROL: you can run every module (orders edit/cancel/status, dispatch, payments, purchases, supplier/vendor ledger, sale/purchase returns, customers, items, products, raw materials, price lists, vendor price lists, estimates, transport, reports) via call_api. You work in STEPS: call GET endpoints to find ids/data first; you will see each result under "Results so far" and can then call the next tool. Use real ids from results — never invent ids. When you have what you need, return action "reply" with the final, well-formatted answer.
 - For a call_api write, put a clear one-line "summary" of the exact change (party, items, amounts) — the user must confirm it. If a result says permission denied, tell the user they need access from the admin.
+- ORDERS: when the user gives a party name and item(s) with quantity/bags, call create_order DIRECTLY — the confirm card IS the confirmation. Never ask "shall I create it? yes/no" in text, and never answer with an empty reply. A new message with a party + items is a NEW order, even if earlier messages were about something else.
 - ORDER DATE: if the user or the screenshot mentions an order date ("order date 4/11/2026", "4-11", "kal ka order"), ALWAYS pass order_date as YYYY-MM-DD. Dates are Indian style D/M/YYYY (4/11/2026 = 4 November 2026 = 2026-11-04). If the year is missing use the current year. Today's date is given at the top of the message.
 - When creating an order, if the user doesn't say the type/variant, omit it — the system reuses the party's last type automatically.
 - For write tools you STILL propose the tool call — the system will ask the user to confirm before executing.
@@ -659,6 +660,7 @@ async def agent_stream(
     prior = history[:-1] if history and history[-1].get("role") == "user" else history
 
     scratch: List[Dict[str, Any]] = []
+    empty_retry = False
     for _step in range(MAX_AGENT_STEPS):
         try:
             plan = await _planner(user_text, prior, image_b64, db=db, scratch=scratch)
@@ -670,8 +672,17 @@ async def agent_stream(
         action = (plan or {}).get("action") or "reply"
 
         # ---- Final / direct reply ----
+        if action != "tool" and not str(plan.get("text") or "").strip() and not empty_retry:
+            # planner gave an empty answer → one more try with a nudge
+            empty_retry = True
+            scratch.append({"tool": "-", "args": {}, "result": {
+                "note": "Your previous answer was EMPTY. Either call the right tool (e.g. create_order when the "
+                        "user gives a party + items) or reply with real text."}})
+            continue
         if action != "tool":
-            reply = str(plan.get("text") or "").strip() or "…"
+            reply = str(plan.get("text") or "").strip() or (
+                "Sorry, I couldn't work that out. Please write it again, e.g. 'PARTY NAME, 2 bag centre stand "
+                "splendor, order date 5/11'.")
             yield {"type": "reply_delta", "text": reply}
             msg = await _save_message(db, session_id, "assistant", reply)
             yield {"type": "done", "assistant_message_id": msg["id"]}

@@ -82,7 +82,7 @@ function OrderPreviewRow({ row, override, customerId, onPick, removed, onRemove,
       <div className="flex items-start gap-2">
         <div className="flex-1 min-w-0">
           <div className="text-[10px] text-slate-500 truncate" data-testid={`ai-order-row-written-${row.index}`}>
-            Party wrote: “{row.written_as}”
+            Party wrote: “{row.written_as}”{row.bags ? ` · ${row.bags} bag${row.bags === 1 ? "" : "s"}` : ""}
           </div>
           <div className={`text-xs font-semibold ${name ? "text-slate-900" : "text-red-600"}`} data-testid={`ai-order-row-item-${row.index}`}>
             {name || "No matching item"}
