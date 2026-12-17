@@ -473,10 +473,95 @@ async def learn_alias(db, customer: Dict[str, Any], written: str, item: Dict[str
     }, "$setOnInsert": {"id": str(uuid.uuid4()), "created_at": now}}, upsert=True)
 
 
+async def party_item_habits(db, customer_id: str) -> List[Dict[str, Any]]:
+    """Items this party has ordered before — from ALL orders (typed by hand in
+    New Order, edited, or created by the AI). Most-ordered first."""
+    pipe = [
+        {"$match": {"customer_id": customer_id}},
+        {"$unwind": "$items"},
+        {"$match": {"items.item_id": {"$nin": [None, ""]}}},
+        {"$group": {"_id": "$items.item_id", "name": {"$last": "$items.item_name"},
+                    "times": {"$sum": 1}, "total_qty": {"$sum": "$items.quantity"}}},
+        {"$sort": {"times": -1}},
+        {"$limit": 400},
+    ]
+    return [{"item_id": r["_id"], "name": r.get("name") or "", "times": r["times"], "total_qty": r["total_qty"]}
+            async for r in db.orders.aggregate(pipe)]
+
+
+_STOP_TOKENS = {"pc", "pcs", "nos", "no", "qty", "piece", "pieces", "the", "and", "with"}
+# Words that only name the product family — on their own they say nothing
+# about WHICH item, so they can't decide a habit match.
+_GENERIC_TOKENS = {"side", "stand", "std", "stnd", "center", "centre", "c", "s", "main", "seat", "kunda",
+                   "front", "rear", "plate", "kit", "type", "new", "model", "bs6", "bs4"}
+
+
+def _toks(s: str) -> List[str]:
+    s = re.sub(r"(?<=[0-9a-z])[-.](?=[0-9a-z])", "", str(s or "").lower())
+    toks = [x for x in re.split(r"[^0-9a-z]+", s) if x and x not in _STOP_TOKENS]
+    # "ct 100" also counts as "ct100"
+    joined = [toks[i] + toks[i + 1] for i in range(len(toks) - 1)
+              if toks[i].isalpha() and toks[i + 1].isdigit()]
+    return toks + joined
+
+
+def _tok_hit(q: str, cand: List[str]) -> bool:
+    for c in cand:
+        if q == c or (len(q) >= 3 and c.startswith(q)):
+            return True
+        if _RF_OK and len(q) >= 4 and fuzz.ratio(q, c) >= 80:
+            return True
+    return False
+
+
+def _habit_match(habits: List[Dict[str, Any]], texts: List[str]) -> Optional[Dict[str, Any]]:
+    """Pick the party's usual item that the written text clearly points to.
+    Score = share of the written words found in the item name; ties go to the
+    item with the fewest extra words. Needs ≥75% coverage and a unique winner,
+    so a vague 'side stand' never grabs a random side stand."""
+    if not habits:
+        return None
+    best = None  # (coverage, -extras, habit)
+    for txt in texts:
+        txt = (txt or "").strip()
+        if not txt:
+            continue
+        for h in habits:  # exact name → certain
+            if h["name"] and h["name"].strip().lower() == txt.lower():
+                return h
+        base = [x for x in re.split(r"[^0-9a-z]+", re.sub(r"(?<=[0-9a-z])[-.](?=[0-9a-z])", "", txt.lower()))
+                if x and x not in _STOP_TOKENS]
+        if not base or all(q in _GENERIC_TOKENS for q in base):
+            continue
+        scored = []
+        for h in habits:
+            cand = _toks(h["name"])
+            hits = sum(1 for q in base if _tok_hit(q, cand))
+            # a joined token like "ct100" can cover two written words
+            if hits < len(base):
+                qj = _toks(txt)
+                extra_hits = sum(1 for q in qj[len(base):] if q in cand)
+                hits = min(len(base), hits + 2 * extra_hits)
+            cov = hits / len(base)
+            extras = max(0, len(set(cand)) - hits)
+            scored.append((cov, -extras, h))
+        scored.sort(key=lambda s: (s[0], s[1]), reverse=True)
+        top = scored[0]
+        if top[0] < 0.75:
+            continue
+        if len(scored) > 1 and scored[1][0] == top[0] and scored[1][1] == top[1]:
+            continue  # genuine tie → let the user choose
+        if best is None or (top[0], top[1]) > (best[0], best[1]):
+            best = top
+    return best[2] if best else None
+
+
 async def resolve_order_rows(db, cust: Dict[str, Any], items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """Resolve each requested row to a real item: explicit item_id → learned
-    alias (party, then global) → fuzzy on AI's item_name → fuzzy on written."""
+    party alias → party's usual items from ALL past orders (incl. manual
+    New Order entries) → learned global alias → fuzzy on AI guess / written."""
     rows: List[Dict[str, Any]] = []
+    habits: Optional[List[Dict[str, Any]]] = None
     for idx, row in enumerate(items or []):
         nm = str(row.get("item_name") or "").strip()
         written = str(row.get("written_as") or "").strip() or nm
@@ -488,11 +573,22 @@ async def resolve_order_rows(db, cust: Dict[str, Any], items: List[Dict[str, Any
         if row.get("item_id"):
             it = await db.items.find_one({"id": row["item_id"]}, {"_id": 0})
             source = "corrected" if row.get("corrected") else "chosen"
+        al = None
         if not it:
             al = await _alias_lookup(db, cust.get("id"), written)
-            if al:
+            if al and al["scope"] == "party":
                 it = await db.items.find_one({"id": al["item_id"]}, {"_id": 0})
-                source = "learned_party" if al["scope"] == "party" else "learned_global"
+                source = "learned_party"
+        if not it and cust.get("id"):
+            if habits is None:
+                habits = await party_item_habits(db, cust["id"])
+            h = _habit_match(habits, [written, nm])
+            if h:
+                it = await db.items.find_one({"id": h["item_id"]}, {"_id": 0})
+                source = "party_habit" if it else source
+        if not it and al:
+            it = await db.items.find_one({"id": al["item_id"]}, {"_id": 0})
+            source = "learned_global" if it else source
         if not it and nm:
             f = await _fuzzy_find_item(db, nm)
             it = (await db.items.find_one({"id": f["id"]}, {"_id": 0})) if f else None

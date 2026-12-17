@@ -1411,6 +1411,17 @@ async def list_ai_learning(q: Optional[str] = None, user=Depends(require_ai_lear
     return {"parties": parties, "total_aliases": len(aliases), "total_notes": len(notes)}
 
 
+@api_router.get("/ai-learning/habits")
+async def ai_learning_habits(party: str, user=Depends(require_ai_learning)):
+    """What the AI learned about a party from ALL its orders (manual + AI)."""
+    import ai_tools as _t
+    res = await _t.tool_get_party_history(_main_db, party, limit=60)
+    if not res.get("ok"):
+        raise HTTPException(status_code=404, detail=res.get("message") or "Party not found")
+    return {"party": res["party"], "orders_count": res["orders_count"],
+            "distinct_items": res["distinct_items"], "items": res["items"]}
+
+
 @api_router.patch("/ai-learning/aliases/{alias_id}")
 async def update_ai_alias(alias_id: str, body: AliasUpdate, user=Depends(require_ai_learning)):
     import ai_tools as _t

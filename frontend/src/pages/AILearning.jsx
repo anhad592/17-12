@@ -287,6 +287,122 @@ function NoteRow({ n, onSaved, onDelete }) {
   );
 }
 
+/** Party habits learned from ALL orders (typed in New Order or via AI). */
+function PartyHabits() {
+  const [q, setQ] = useState("");
+  const [matches, setMatches] = useState([]);
+  const [party, setParty] = useState(null);
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (q.trim().length < 2 || (party && q === party)) {
+      setMatches([]);
+      return undefined;
+    }
+    const h = setTimeout(async () => {
+      try {
+        const { data: d } = await api.get("/customers/search", { params: { q: q.trim(), limit: 8 } });
+        setMatches(Array.isArray(d) ? d : d.items || d.customers || []);
+      } catch {
+        setMatches([]);
+      }
+    }, 250);
+    return () => clearTimeout(h);
+  }, [q, party]);
+
+  const open = async (name) => {
+    setParty(name);
+    setQ(name);
+    setMatches([]);
+    setLoading(true);
+    try {
+      const { data: d } = await api.get("/ai-learning/habits", { params: { party: name } });
+      setData(d);
+    } catch (e) {
+      setData(null);
+      toast.error(errMsg(e, "Could not load party habits"));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <section className="rounded-sm border border-blue-200 bg-blue-50/40 p-3 sm:p-4" data-testid="ai-learning-habits">
+      <h2 className="text-base font-bold text-slate-900">Party habits — learned from all orders</h2>
+      <p className="text-xs text-slate-500 mt-0.5">
+        The AI studies every order (typed by hand in New Order or made through the AI chat): which items a party
+        takes, how many and which type. It uses this to pick the right item from a screenshot.
+      </p>
+      <div className="relative mt-2 max-w-md">
+        <Input
+          value={q}
+          onChange={(e) => {
+            setQ(e.target.value);
+            setParty(null);
+          }}
+          placeholder="Type a party name…"
+          className="rounded-sm bg-white"
+          data-testid="ai-learning-habits-party-input"
+        />
+        {matches.length > 0 && (
+          <div className="absolute z-20 mt-1 w-full max-h-56 overflow-y-auto rounded-sm border border-slate-200 bg-white shadow">
+            {matches.map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                onClick={() => open(c.name)}
+                className="block w-full text-left text-sm px-2 py-1.5 hover:bg-blue-50"
+                data-testid={`ai-learning-habits-party-option-${c.id}`}
+              >
+                {c.name}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+      {loading && <div className="mt-3 text-sm text-slate-500">Loading…</div>}
+      {!loading && data && (
+        <div className="mt-3" data-testid="ai-learning-habits-result">
+          <div className="text-xs text-slate-600 mb-2">
+            <b>{data.party}</b> · {data.orders_count} orders · {data.distinct_items} different items
+          </div>
+          {data.items.length === 0 ? (
+            <div className="text-sm text-slate-500">No orders yet for this party.</div>
+          ) : (
+            <div className="overflow-x-auto rounded-sm border border-slate-200 bg-white">
+              <table className="w-full text-sm">
+                <thead className="bg-slate-50 text-[11px] uppercase text-slate-500">
+                  <tr>
+                    <th className="text-left px-2 py-1.5">Item</th>
+                    <th className="text-right px-2 py-1.5">Times</th>
+                    <th className="text-right px-2 py-1.5">Total qty</th>
+                    <th className="text-left px-2 py-1.5">Type used</th>
+                    <th className="text-right px-2 py-1.5">Last qty</th>
+                    <th className="text-left px-2 py-1.5">Last order</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.items.map((it, i) => (
+                    <tr key={it.item + i} className="border-t border-slate-100" data-testid={`ai-learning-habit-row-${i}`}>
+                      <td className="px-2 py-1.5 font-semibold text-slate-900">{it.item}</td>
+                      <td className="px-2 py-1.5 text-right">{it.times}</td>
+                      <td className="px-2 py-1.5 text-right">{it.total_qty}</td>
+                      <td className="px-2 py-1.5 text-slate-600">{it.variants}</td>
+                      <td className="px-2 py-1.5 text-right">{it.last_qty}</td>
+                      <td className="px-2 py-1.5 text-slate-600">{it.last_date}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
 export default function AILearning() {
   const [q, setQ] = useState("");
   const [search, setSearch] = useState("");
@@ -372,6 +488,8 @@ export default function AILearning() {
           </span>
         </div>
       </div>
+
+      <PartyHabits />
 
       {loadError && (
         <div className="rounded-sm border border-red-200 bg-red-50 p-3 text-sm text-red-700" data-testid="ai-learning-error">

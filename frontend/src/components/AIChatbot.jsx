@@ -28,6 +28,7 @@ const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 const SOURCE_LABEL = {
   learned_party: "learned (this party)",
   learned_global: "learned",
+  party_habit: "party's usual item",
   ai_match: "AI guess",
   chosen: "AI guess",
   corrected: "corrected",
@@ -89,7 +90,7 @@ function OrderPreviewRow({ row, override, customerId, onPick, removed, onRemove,
           <span
             className={`inline-block mt-0.5 text-[9px] px-1 rounded ${
               src === "corrected" ? "bg-emerald-100 text-emerald-700"
-                : src && src.startsWith("learned") ? "bg-blue-100 text-blue-700"
+                : src && (src.startsWith("learned") || src === "party_habit") ? "bg-blue-100 text-blue-700"
                 : src === "unresolved" ? "bg-red-100 text-red-700" : "bg-slate-100 text-slate-600"
             }`}
             data-testid={`ai-order-row-source-${row.index}`}
